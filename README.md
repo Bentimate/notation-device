@@ -1,5 +1,5 @@
 # notation-device
-> *But you can use this, notation device*
+> *But you can use this, notation device* <br>
 > *When they see me notin', they gon be hatin'*
 
 A score editor in the browser where several people edit the same score live. Every browser runs the engine of
