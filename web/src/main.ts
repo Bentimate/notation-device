@@ -311,7 +311,7 @@ function buildPages(info: LoadInfo) {
   showNote(null);
   pagesEl.replaceChildren(cursorEl, noteEl, placeEl, lyricEl, textMark, textBox);
   showText(null); showSign(null); hideBox();
-  document.title = info.title ? `${info.title} - scoretogether` : 'scoretogether';
+  document.title = info.title ? `${info.title} - notation device` : 'notation device';
   entries = [];
   if (info.pageSizeInches && !lineView) pageInches = info.pageSizeInches;       // in the line: the size of all of it
   zoom = firstZoom(); otherZoom = null;

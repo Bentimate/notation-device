@@ -1,4 +1,6 @@
-# scoretogether
+# notation-device
+> *But you can use this, notation device*
+> *When they see me notin', they gon be hatin'*
 
 A score editor in the browser where several people edit the same score live. Every browser runs the engine of
 [MuseScore Studio](https://github.com/musescore/MuseScore) 4.7.5, compiled to WebAssembly without Qt; a small server without an engine puts
@@ -17,7 +19,7 @@ everyone's edits in one order.
 | Building and testing | Docker; Playwright with Chromium |
 
 ## Licence
-Copyright (C) 2026 the scoretogether authors.
+Copyright (C) 2026 the notation-device authors.
 
 This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License version 3 as published by
 the Free Software Foundation. It comes WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR
@@ -35,7 +37,7 @@ PURPOSE. See [LICENSE](LICENSE).
 Needs Linux (WSL works), Git, Python 3 and Docker. The first build of the Docker image takes a while.
 
 ```sh
-git clone --recursive <this repository> scoretogether && cd scoretogether
+git clone --recursive <this repository> notation-device && cd notation-device
 python3 scripts/gen-resources.py      # fonts and other files that the engine reads
 scripts/build-engine.sh               # applies patches/ and builds the score engine
 scripts/build-audio.sh                # the playback engine
