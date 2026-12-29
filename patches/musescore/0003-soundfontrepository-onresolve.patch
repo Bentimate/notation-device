@@ -1,0 +1,14 @@
+# why: SoundFontRepository is not Asyncable, so onResolve(this, ...) does not compile on WASM; the callback has no lifetime to track (the repository lives as long as the engine).
+diff --git a/src/framework/audio/engine/internal/synthesizers/soundfontrepository.cpp b/src/framework/audio/engine/internal/synthesizers/soundfontrepository.cpp
+index 6a27131c..84ed5327 100644
+--- a/src/framework/audio/engine/internal/synthesizers/soundfontrepository.cpp
++++ b/src/framework/audio/engine/internal/synthesizers/soundfontrepository.cpp
+@@ -148,7 +148,7 @@ void SoundFontRepository::doAddSoundFont(const SoundFontUri& uri, const SoundFon
+     } else {
+ #ifdef Q_OS_WASM
+         auto promise = NetworkSFLoader::load(uri);
+-        promise.onResolve(this, [uri, parseAndAdd](const RetVal<ByteArray>& data) {
++        promise.onResolve(nullptr, [uri, parseAndAdd](const RetVal<ByteArray>& data) {
+             if (data.ret) {
+                 const io::path_t fileName = fileNameFromUri(uri);
+ 

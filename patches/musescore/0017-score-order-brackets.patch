@@ -1,0 +1,55 @@
+# why: the settings of the unsorted group in a section of a score order (that of the "Custom" order) were lost: "brackets" was written
+# but not read, the other two read but not written. So the file changed when it was opened and saved, and instruments added later
+# would have got brackets.
+diff --git a/src/engraving/dom/scoreorder.cpp b/src/engraving/dom/scoreorder.cpp
+index ae3df47c..a700f61f 100644
+--- a/src/engraving/dom/scoreorder.cpp
++++ b/src/engraving/dom/scoreorder.cpp
+@@ -145,6 +145,7 @@ void ScoreOrder::readSoloists(XmlReader& reader, const String section)
+ void ScoreOrder::readSection(XmlReader& reader)
+ {
+     String sectionId { reader.attribute("id") };
++    bool brackets = readBoolAttribute(reader, "brackets", true);
+     bool barLineSpan = readBoolAttribute(reader, "barLineSpan", true);
+     bool thinBrackets = readBoolAttribute(reader, "thinBrackets", true);
+     while (reader.readNextStartElement()) {
+@@ -152,7 +153,7 @@ void ScoreOrder::readSection(XmlReader& reader)
+             ScoreGroup sg;
+             sg.family = reader.readText();
+             sg.section = sectionId;
+-            sg.bracket = true;
++            sg.bracket = brackets;
+             sg.barLineSpan = barLineSpan;
+             sg.thinBracket = thinBrackets;
+             groups.push_back(sg);
+@@ -169,7 +170,7 @@ void ScoreOrder::readSection(XmlReader& reader)
+             sg.section = sectionId;
+             sg.unsorted = group;
+             sg.notUnsorted = false;
+-            sg.bracket = true;
++            sg.bracket = brackets;
+             sg.barLineSpan = readBoolAttribute(reader, "barLineSpan", true);
+             sg.thinBracket = readBoolAttribute(reader, "thinBrackets", true);
+             groups.push_back(sg);
+@@ -561,10 +562,18 @@ void ScoreOrder::write(XmlWriter& xml) const
+             xml.tag("soloists");
+         } else if (sg.notUnsorted) {
+             xml.tag("family", sg.family);
+-        } else if (sg.unsorted.isEmpty()) {
+-            xml.tag("unsorted");
+         } else {
+-            xml.tag("unsorted", { { "group", sg.unsorted } });
++            XmlWriter::Attributes attributes;
++            if (!sg.unsorted.isEmpty()) {
++                attributes.push_back({ "group", sg.unsorted });
++            }
++            if (!section.isEmpty() && !sg.barLineSpan) {
++                attributes.push_back({ "barLineSpan", "false" });
++            }
++            if (!section.isEmpty() && !sg.thinBracket) {
++                attributes.push_back({ "thinBrackets", "false" });
++            }
++            xml.tag("unsorted", attributes);
+         }
+     }
+     if (!section.isEmpty()) {

@@ -1,0 +1,19 @@
+# why: layout switches the end bar line off when the next bar starts with a repeat sign. One that the user chose (dotted, say)
+# wasn't saved then, and was gone when the score was opened again.
+diff --git a/src/engraving/rw/write/twrite.cpp b/src/engraving/rw/write/twrite.cpp
+--- a/src/engraving/rw/write/twrite.cpp
++++ b/src/engraving/rw/write/twrite.cpp
+@@ -3493,6 +3493,13 @@
+ 
+         for (Segment* segment = sseg; segment && segment != eseg; segment = segment->next1()) {
+             if (!segment->enabled()) {
++                const EngravingItem* line = segment->isEndBarLineType() && !clip ? segment->element(track) : nullptr;
++                if (line && !line->generated()) {
++                    if (segment->tick() != ctx.curTick() || static_cast<int>(track) > lastTrackWritten) {
++                        voiceTagWritten |= writeVoiceMove(xml, ctx, segment, startTick, track, &lastTrackWritten);
++                    }
++                    TWrite::writeItem(line, xml, ctx);
++                }
+                 continue;
+             }
+             if (track == 0) {

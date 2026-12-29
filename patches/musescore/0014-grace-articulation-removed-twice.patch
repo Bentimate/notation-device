@@ -1,0 +1,15 @@
+# why: deleting a range removed the articulations of a grace note twice, if the grace note came first in a set ordered by address.
+# Undo then put them there twice, and closing the score crashed.
+diff --git a/src/engraving/editing/edit.cpp b/src/engraving/editing/edit.cpp
+--- a/src/engraving/editing/edit.cpp
++++ b/src/engraving/editing/edit.cpp
+@@ -3872,6 +3872,9 @@
+         }
+ 
+         for (EngravingItem* elem : collectElementsAnchoredToChordRest(cr1)) {
++            if (const EngravingItem* parent = elem->parentItem(); parent && parent->isChord() && toChord(parent)->isGrace()) {
++                continue;   // removed with its grace note, below
++            }
+             if (!elem->isChord()) {
+                 if (filter.canSelect(elem)) {
+                     undoRemoveElement(elem);

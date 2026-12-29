@@ -1,0 +1,55 @@
+# why: elements created by a command need the same ids on every client; newUnique() is random.
+diff --git a/src/engraving/infrastructure/eid.cpp b/src/engraving/infrastructure/eid.cpp
+index 3a1c125a..9ec0be9f 100644
+--- a/src/engraving/infrastructure/eid.cpp
++++ b/src/engraving/infrastructure/eid.cpp
+@@ -179,8 +179,33 @@ EID EID::fromStdString(const std::string_view& s)
+     return fromStdString(std::string(s));
+ }
+ 
++static uint64_t s_sequenceFirst = 0;
++static uint64_t s_sequenceNext = 0;
++
++void EID::setSequence(uint64_t first, uint64_t next)
++{
++    s_sequenceFirst = first;
++    s_sequenceNext = next;
++}
++
++uint64_t EID::sequenceNext()
++{
++    return s_sequenceNext;
++}
++
++EID EID::derived(const EID& parent, uint64_t n)
++{
++    uint64_t h = (parent.m_first ^ (parent.m_first >> 30)) * 0xbf58476d1ce4e5b9ULL + parent.m_second;
++    h = (h ^ (h >> 27)) * 0x94d049bb133111ebULL;
++    return EID(h ^ (h >> 31), n);
++}
++
+ EID EID::newUnique()
+ {
++    if (s_sequenceFirst != 0) {
++        return EID(s_sequenceFirst, s_sequenceNext++);
++    }
++
+     static std::random_device s_device;
+     static std::mt19937_64 s_engine(s_device());
+     static std::uniform_int_distribution<uint64_t> s_unifDist;
+diff --git a/src/engraving/infrastructure/eid.h b/src/engraving/infrastructure/eid.h
+index 7e22e488..4d1917f8 100644
+--- a/src/engraving/infrastructure/eid.h
++++ b/src/engraving/infrastructure/eid.h
+@@ -46,6 +46,11 @@ public:
+     static EID fromStdString(const std::string& v);
+     static EID fromStdString(const std::string_view& v);
+     static EID newUnique();
++    // While first != 0, newUnique() returns (first, next), (first, next + 1), … instead of random ids.
++    static void setSequence(uint64_t first, uint64_t next);
++    static uint64_t sequenceNext();
++    // The id of part n of another element: always the same for the same parent.
++    static EID derived(const EID& parent, uint64_t n);
+     static EID invalid() { return EID(INVALID, INVALID); }
+ 
+     // FOR UNIT TESTING

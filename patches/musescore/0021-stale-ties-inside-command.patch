@@ -1,0 +1,68 @@
+# why: MuseScore removes ties and slurs over a jump that is gone in commands of its own. Called while a command is running (pasting does),
+# that ended the running one: the rest of it was not in the undo stack, and got other ids for everyone. Now it is part of the running one.
+# It also removed the full tie into a note that the jump could go to; only half ties belong to the jump.
+--- a/src/engraving/editing/edit.cpp
++++ b/src/engraving/editing/edit.cpp
+@@ -7979,7 +7979,9 @@
+ void Score::doUndoRemoveStaleTieJumpPoints(Tie* tie, bool undo)
+ {
+     auto removeTie = [&](Tie* tie) {
+-        if (undo) {
++        if (undoStack()->hasActiveCommand()) {
++            undoRemoveElement(tie);
++        } else if (undo) {
+             const size_t undoIdx = undoStack()->currentIndex();
+             startCmd(TranslatableString("engraving", "Remove stale partial tie"));
+             undoRemoveElement(tie);
+@@ -8018,7 +8020,7 @@
+         auto findEndTie = [&oldTie](const TieJumpPoint* jumpPoint) {
+             return jumpPoint->endTie() == oldTie;
+         };
+-        if (!oldTie) {
++        if (!oldTie || !oldTie->isPartialTie()) {     // a full tie, from the note before, doesn't need the jump
+             continue;
+         }
+ 
+@@ -8037,6 +8039,13 @@
+ void Score::doUndoResetPartialSlur(Slur* slur, bool undo)
+ {
+     const size_t undoIdx = undoStack()->currentIndex();
++    const bool inCommand = undoStack()->hasActiveCommand();
++    undo |= inCommand;
++    auto endCmd = [&]() {
++        if (!inCommand) {
++            Score::endCmd();
++        }
++    };
+ 
+     const ChordRest* startCR = slur ? slur->startCR() : nullptr;
+     // Slurs can only have the same start & end element when they are partial.
+@@ -8087,7 +8096,7 @@
+         }
+     }
+ 
+-    if (!undo) {
++    if (!undo || inCommand) {
+         return;
+     }
+ 
+@@ -8150,7 +8159,7 @@
+                     continue;
+                 }
+ 
+-                doUndoRemoveStaleTieJumpPoints(n->tieFor());
++                doUndoRemoveStaleTieJumpPoints(n->tieFor(), undo);
+             }
+         }
+     }
+@@ -8160,7 +8169,9 @@
+             continue;
+         }
+         const size_t undoIdx = undoStack()->currentIndex();
+-        if (undo) {
++        if (undoStack()->hasActiveCommand()) {
++            undoRemoveElement(incomingPT);
++        } else if (undo) {
+             startCmd(TranslatableString("engraving", "Remove stale partial tie"));
+             undoRemoveElement(incomingPT);
+             endCmd();

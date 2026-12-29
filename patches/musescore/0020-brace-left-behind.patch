@@ -1,0 +1,15 @@
+# why: removing an instrument with a brace (a piano) left a brace over no staves on the staff below. It took up room beside the
+# system, and ScoreOrder::setBracketsAndBarlines() took it for a very long one (0 - 1, unsigned) and left the other brackets as they were.
+diff --git a/src/engraving/dom/score.cpp b/src/engraving/dom/score.cpp
+index 142f4cf1..be9c6cc1 100644
+--- a/src/engraving/dom/score.cpp
++++ b/src/engraving/dom/score.cpp
+@@ -2630,7 +2630,7 @@ void Score::adjustBracketsDel(size_t sidx, size_t eidx)
+                 // Shorten the bracket by the number of staves deleted that were spanned by it
+                 bi->undoChangeProperty(Pid::BRACKET_SPAN, int(sidx - staffIdx));
+             } else if (endsOutsideDeletedRange) {
+-                if (eidx < m_staves.size()) {
++                if (eidx < m_staves.size() && staffIdx + span > eidx) {
+                     // Move the bracket past the end of the deleted range,
+                     // and shorten it by the number of staves deleted that were spanned by it.
+                     // That is, add a new bracket; the old one will be removed when removing the staves.

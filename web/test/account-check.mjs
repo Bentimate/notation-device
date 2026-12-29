@@ -1,0 +1,182 @@
+// Accounts in real browsers: a one-time link, logging in, the score list, sharing to view and to edit, taking it back, removing a person.
+// Usage (Docker): node --no-warnings web/test/account-check.mjs
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { chromium } from 'playwright';
+import { createServer } from 'vite';
+const { startServer } = await import('../../server/server.ts');
+
+const root = path.resolve(import.meta.dirname, '../..'), out = path.join(root, 'build/live');
+fs.mkdirSync(out, { recursive: true });
+let failed = 0;
+const check = (what, ok, detail = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} account: ${what}${ok ? '' : ' ' + detail}`); if (!ok) failed++; };
+const until = async (what, f, ms = 30000) => { for (const end = Date.now() + ms; ;) { const v = await f(); if (v) return v; if (Date.now() > end) throw new Error(`timed out: ${what}`); await new Promise((r) => setTimeout(r, 50)); } };
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mscz-account-')), live = await startServer({ dir });
+process.env.MSCZ_LIVE_PORT = String(live.port);
+const vite = await createServer({ root: path.join(root, 'web'), configFile: path.join(root, 'web/vite.config.ts'), cacheDir: path.join(dir, 'vite'), server: { host: '127.0.0.1', port: 0, strictPort: false }, logLevel: 'error' });
+await vite.listen();
+const base = `http://127.0.0.1:${vite.httpServer.address().port}/`, browser = await chromium.launch({ args: ['--no-sandbox'] }), errors = [];
+async function open(url) {
+    const p = await (await browser.newContext({ viewport: { width: 1300, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] })).newPage();
+    p.on('pageerror', (e) => errors.push(e.message));
+    p.on('dialog', (d) => d.accept());
+    await p.addInitScript(() => { window.__soundLater = true; });
+    await p.goto(url);
+    return p;
+}
+const live_ = (p) => p.evaluate(() => window.__player?.live() ?? null), online = (p) => until('online', async () => { const s = await live_(p); return s?.state === 'online' && !s.pending && s; });
+const fill = async (p, name, password) => { await p.fill('#gate input[type=text]', name); await p.fill('#gate input[type=password]', password); await p.click('#gate button'); };
+const menu = async (p, button, text) => { await p.click(button); const i = p.locator('.menu [role=menuitem]', { hasText: text }); if (!(await i.count())) { await p.keyboard.press('Escape'); return false; } await i.click(); return true; };
+const app = (p) => p.waitForFunction(() => window.__player && document.querySelector('#gate').hidden, null, { timeout: 60000 });
+
+// the administrator chooses a password
+const N = await open(base);
+await N.waitForSelector('#gate form');
+check('without logging in: only the login page', !(await N.evaluate(() => !!window.__player)) && await N.textContent('#gate h1') === 'Log in');
+await N.screenshot({ path: path.join(out, 'login.png') });
+await fill(N, 'Boss', 'some password');
+check('a wrong one', await until('an answer', async () => (await N.textContent('#gate .problem')) === 'Wrong name or password'));
+const A = await open(`${base}#password=${await live.setup('Boss')}`);
+await A.waitForSelector('#gate input[type=password]');
+const seen = (p) => p.evaluate(() => [...document.querySelectorAll('header button, header a, footer button, #status')].filter((b) => b.offsetWidth).map((b) => b.id || b.textContent).join());
+check('it says the username', /Your username is Boss\./.test(await A.textContent('#gate')));
+await A.screenshot({ path: path.join(out, 'password.png') });
+const two = async (p, a, b) => { const f = p.locator('#gate input[type=password]'); await f.nth(0).fill(a); await f.nth(1).fill(b); await p.click('#gate button'); };
+await two(A, 'boss password 1', 'boss password 2');
+check('both have to be the same', await until('an answer', async () => (await A.textContent('#gate .problem')) === 'They are not the same') && !A.url().includes('password='));
+await two(A, 'boss password 1', 'boss password 1');
+await app(A);
+check('in, under that name', await A.textContent('#account') === 'Boss' && await until('the list', async () => (await A.textContent('#home')).includes('None yet')));
+
+// somebody new
+await menu(A, '#account', 'People...');
+await A.waitForSelector('#people[open]');
+await A.fill('#people-name', 'Kim'); await A.click('#people-new button');
+const link = await until('the link', () => A.inputValue('#people-url'));
+await A.click('#people-copy');
+check('a link for Kim', link.startsWith(`${base}#password=`) && await A.evaluate(() => navigator.clipboard.readText()) === link && (await A.textContent('#people-list')).includes('no password yet'));
+await A.screenshot({ path: path.join(out, 'people.png') });
+await A.click('#people-close');
+const B = await open(link);
+await B.waitForSelector('#gate input[type=password]');
+await two(B, 'kim password 12', 'kim password 12');
+await app(B);
+check('Kim is in, and manages nobody', await B.textContent('#account') === 'Kim' && !(await menu(B, '#account', 'People...')));
+const again = await open(link);
+check('the link worked once', await until('an answer', async () => /work any more/.test(await again.textContent('#gate'))));
+await fill(again, 'kim', 'kim password 12'); await app(again); await again.close();
+
+// a score, first only Boss's
+await until('engine', () => A.locator('#new').isEnabled(), 60000);
+await A.evaluate(() => document.querySelector('#new').click());
+await until('instruments', () => A.locator('#new-found button').count());
+await A.fill('#new-search', 'piano'); await A.press('#new-search', 'Enter'); await A.fill('#new-title', 'Our song'); await A.click('#new-create');
+const id = await until('the address', () => new URL(A.url()).searchParams.get('score'));
+await online(A);
+await A.screenshot({ path: path.join(out, 'home-icon.png') });
+await A.click('#to-scores'); await app(A);
+check('the house goes to the scores', await until('the list', async () => /Our song/.test(await A.textContent('#home'))) && !A.url().includes('score='));
+await until('engine', () => A.locator('#new').isEnabled(), 60000);
+check('there: only File and the name', await seen(A) === 'File,account', await seen(A));
+await A.click('#menubar button'); await A.keyboard.press('ArrowRight'); check('no way to the hidden menus', await A.locator('.menu').count() === 1); await A.keyboard.press('Escape');
+await A.screenshot({ path: path.join(out, 'home.png') });
+await A.click('#home a'); await online(A);
+check('in a score: everything', /^to-scores,File,Edit,View,Add,status,comments-open,share,account,.*play.*zoom$/.test(await seen(A)), await seen(A));
+await B.goto(`${base}?score=${id}`); await app(B);
+check('not shared: it doesn\'t open', await until('an answer', async () => (await B.textContent('#status')) === 'Not shared with you'));
+const give = async (role) => { await menu(A, '#share', 'Share with...'); await A.waitForSelector('#sharing[open]'); const r = A.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/access')); await A.selectOption('#sharing-list select', role); await r; if (role === 'view') await A.screenshot({ path: path.join(out, 'sharing.png') }); await A.click('#sharing-close'); };
+await give('view');
+await B.goto(base); await app(B);
+const entry = B.locator('#home a');
+check('in the list', await until('the list', () => entry.count()) === 1 && /Our song.*Boss, view only/.test(await entry.textContent()), await B.textContent('#home'));
+await B.screenshot({ path: path.join(out, 'scores.png') });
+await until('engine', () => B.locator('#new').isEnabled(), 60000);
+await entry.click();
+await online(B);
+// into the bin and back; B only views it, and has it open
+check('only the owner has a delete button', await A.evaluate(() => fetch('/api/scores').then((r) => r.json())).then((l) => l.length === 1) && !(await B.locator('#home button').count()));
+const A2 = await A.context().newPage(); A2.on('pageerror', (e) => errors.push(e.message)); let asked = ''; A2.on('dialog', (d) => { asked = d.message(); return d.accept(); });
+await A2.goto(base); await app(A2); await A2.locator('#home li button').first().click();
+check('deleted, after a question', await until('the bin', async () => /Deleted \(1\)/.test(await A2.textContent('#home'))) && /Our song.*30 days/.test(asked) && !(await A2.locator('#home a').count()));
+await A2.click('#home summary'); await A2.screenshot({ path: path.join(out, 'bin.png') });
+check('who had it open is told', await until('told', async () => (await A.textContent('#status')) === 'Deleted' && (await B.textContent('#status')) === 'Deleted'));
+await B.reload(); await app(B);
+check('it doesn\'t open', await until('an answer', async () => (await B.textContent('#status')) === 'Deleted'));
+await A2.click('#home details button');
+check('restored', await until('the list', async () => await A2.locator('#home a').count() === 1 && !/Deleted/.test(await A2.textContent('#home'))));
+await A2.screenshot({ path: path.join(out, 'delete.png') });
+// a file from the computer: saved and ready to edit, without a click; a second one opened while the first is still on its way
+const bytes = Buffer.from(await A2.evaluate(async (id) => [...new Uint8Array(await (await fetch(`/api/scores/${id}/snapshot`)).arrayBuffer())], id)), fileOf = (name) => ({ name, mimeType: 'application/zip', buffer: bytes });
+await until('engine', () => A2.locator('#new').isEnabled(), 60000);
+await A2.route('**/api/scores?title=One', async (r) => { await new Promise((ok) => setTimeout(ok, 2500)); await r.continue(); });
+await A2.setInputFiles('#file', fileOf('One.mscz')); await A2.waitForSelector('#pages canvas'); await A2.setInputFiles('#file', fileOf('Two.mscz'));
+await until('Two', async () => (await live_(A2))?.state === 'online' && (await A2.textContent('#status')) === 'Two', 60000);
+await A2.waitForTimeout(3500);
+const mine = await A2.evaluate(() => fetch('/api/scores').then((r) => r.json())), at2 = new URL(A2.url()).searchParams.get('score');
+check('an opened file is saved and can be edited at once', await A2.textContent('#save') === 'Saved' && await A2.locator('#entry-tools').isVisible());
+check('the one opened last stays, and both are in the list', mine.find((s) => s.title === 'Two')?.id === at2 && mine.some((s) => s.title === 'One') && await A2.textContent('#status') === 'Two', JSON.stringify([mine, at2]));
+// a name that is taken
+const names = () => A2.evaluate(() => fetch('/api/scores').then((r) => r.json())).then((l) => l.filter((s) => s.days === undefined).map((s) => s.title).sort().join());
+const pick = async (name, what) => { await A2.setInputFiles('#file', fileOf(name)); await A2.waitForSelector('#same-name[open]'); await A2.click(`#same-name button[value="${what}"]`); };
+const titled = (t) => until(t, async () => (await A2.textContent('#status')) === t && (await live_(A2))?.state === 'online', 60000);
+const list0 = await names();
+await pick('two.mscz', ''); await A2.waitForTimeout(500);
+check('a name that is taken: cancel', await names() === list0 && await A2.textContent('#status') === 'Two');
+await A2.setInputFiles('#file', fileOf('one.mscz')); await A2.waitForSelector('#same-name[open]'); await A2.screenshot({ path: path.join(out, 'same-name.png') }); await A2.click('#same-name [value=saved]');
+await titled('One');
+check('the saved one opens, and nothing is added', await names() === list0);
+await pick('Two.mscz', 'copy'); await titled('Two (2)'); await pick('Two (2).mscz', 'copy'); await titled('Two (3)');
+check('copies get a number', await names() === [...list0.split(','), 'Two (2)', 'Two (3)'].sort().join(), await names());
+await A2.evaluate(() => document.querySelector('#new').click()); await A2.fill('#new-search', 'flute'); await A2.press('#new-search', 'Enter'); await A2.fill('#new-title', 'Two'); await A2.click('#new-create');
+await titled('Two (4)');
+check('a new score too, without a question', (await names()).includes('Two (4)'));
+await A2.screenshot({ path: path.join(out, 'new-numbered.png') });
+const extra = await A2.evaluate(() => fetch('/api/scores').then((r) => r.json()));
+await A.reload(); await app(A); await online(A); await B.reload(); await app(B); await online(B);
+for (const s of extra.filter((s) => s.id !== id)) await A2.evaluate((x) => fetch(`/api/scores/${x}/delete`, { method: 'POST' }), s.id);
+await A2.close();
+const shown = (p, el) => p.locator(el).isVisible();
+check('to view: no tools, and it says so', await B.textContent('#save') === '(View Only)' && !(await shown(B, '#entry-tools')) && !(await shown(B, '#palette')) && await shown(A, '#entry-tools'), await B.textContent('#save'));
+/** The first bar, then what typing there does. */
+const clickBar = async (p) => { const b = await until('drawn', () => p.locator('#pages canvas').first().boundingBox()); const r = await until('a rest', async () => { await p.mouse.click(b.x + b.width * 0.22, b.y + b.height * 0.24); await new Promise((r) => setTimeout(r, 200)); return p.evaluate(() => window.__player.range() || window.__player.note()); }).catch(() => null); return r; };
+check('it can be selected', !!(await clickBar(B)));
+for (const k of ['n', 'c', 'd', 'ArrowUp', 'Delete']) await B.keyboard.press(k);
+check('but not changed', await until('it says so', async () => (await B.textContent('#toast')) === 'View only') && live.lastNo(id) === 0);
+await B.keyboard.press('Escape'); await clickBar(B);
+await B.evaluate(() => document.querySelector('#comment').click());
+await B.waitForSelector('#comments textarea'); await B.fill('#comments textarea', 'Nice'); await B.keyboard.press('Enter');
+check('a viewer may comment', await until('the comment', async () => (await A.textContent('#comments-count')) === '1') && true);
+await give('edit');
+await until('the tools', () => shown(B, '#entry-tools'));
+await B.keyboard.press('Escape'); await clickBar(B);
+await B.keyboard.press('n'); await B.keyboard.press('c');
+check('to edit: at once, without reloading', await until('the edit', () => live.lastNo(id) >= 1) >= 1);
+await online(B);
+check('only the owner can share', !(await menu(B, '#share', 'Share with...')));
+await B.keyboard.press('Escape'); await B.keyboard.press('Escape');
+const before = live.lastNo(id);
+await give('view');
+await until('no tools', async () => !(await shown(B, '#entry-tools')));
+await clickBar(B);
+for (const k of ['n', 'e', 'Delete']) await B.keyboard.press(k);
+check('back to view: the tools go and nothing changes', await until('it says so', async () => (await B.textContent('#toast')) === 'View only') && live.lastNo(id) === before && (await live_(B)).state === 'online');
+await give('');
+check('taken back: at once', await until('it says so', async () => (await B.textContent('#status')) === 'Not shared with you'));
+
+// leaving
+await give('edit');
+await B.reload(); await app(B); await online(B);
+await menu(A, '#account', 'People...'); await A.waitForSelector('#people[open]');
+await A.locator('#people-list li', { hasText: 'Kim' }).locator('button', { hasText: 'Remove' }).click();
+check('removed: the score closes', await until('it says so', async () => (await B.textContent('#status')) === 'Not shared with you'));
+await B.reload(); await B.waitForSelector('#gate form');
+check('and the login is gone', !(await B.evaluate(() => !!window.__player)));
+await A.click('#people-close');
+await menu(A, '#account', 'Log out'); await A.waitForSelector('#gate form', { timeout: 30000 });
+check('logging out', await A.textContent('#gate h1') === 'Log in');
+await fill(A, 'boss', 'boss password 1'); await app(A);
+check('and in again: the score is still there', await until('the list', async () => /Our song/.test(await A.textContent('#home'))));
+check('no errors', !errors.length, JSON.stringify(errors.slice(0, 5)));
+await browser.close(); await vite.close(); await live.close();
+process.exit(failed ? 1 : 0);

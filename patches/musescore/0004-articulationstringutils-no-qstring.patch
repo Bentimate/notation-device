@@ -1,0 +1,57 @@
+# why: the articulation name tables used QString only as a map value; std::string is what muse::key/value need, and the engine is built without Qt.
+diff --git a/src/framework/mpe/internal/articulationstringutils.h b/src/framework/mpe/internal/articulationstringutils.h
+index 5be49f5e..36aeccdc 100644
+--- a/src/framework/mpe/internal/articulationstringutils.h
++++ b/src/framework/mpe/internal/articulationstringutils.h
+@@ -22,13 +22,13 @@
+ 
+ #pragma once
+ 
+-#include <QString>
++#include <string>
+ #include <unordered_map>
+ 
+ #include "mpe/mpetypes.h"
+ 
+ namespace muse::mpe {
+-static const std::unordered_map<ArticulationFamily, QString> ARTICULATION_FAMILY_NAMES {
++static const std::unordered_map<ArticulationFamily, std::string> ARTICULATION_FAMILY_NAMES {
+     { ArticulationFamily::Undefined, "Undefined" },
+     { ArticulationFamily::Keyboards, "KeyboardsArticulation" },
+     { ArticulationFamily::Strings, "StringsArticulation" },
+@@ -37,7 +37,7 @@ static const std::unordered_map<ArticulationFamily, QString> ARTICULATION_FAMILY
+     { ArticulationFamily::Voices, "VoicesArticulation" },
+ };
+ 
+-static const std::unordered_map<ArticulationType, QString> ARTICULATION_TYPE_NAMES {
++static const std::unordered_map<ArticulationType, std::string> ARTICULATION_TYPE_NAMES {
+     { ArticulationType::Undefined, "Undefined" },
+     { ArticulationType::Standard, "Standard" },
+     { ArticulationType::Staccato, "Staccato" },
+@@ -165,22 +165,22 @@ static const std::unordered_map<ArticulationType, QString> ARTICULATION_TYPE_NAM
+     { ArticulationType::Echo, "Echo" },
+ };
+ 
+-inline ArticulationFamily articulationFamilyFromString(const QString& str)
++inline ArticulationFamily articulationFamilyFromString(const std::string& str)
+ {
+     return muse::key(ARTICULATION_FAMILY_NAMES, str, ArticulationFamily::Undefined);
+ }
+ 
+-inline const QString articulationFamilyToString(const ArticulationFamily family)
++inline const std::string articulationFamilyToString(const ArticulationFamily family)
+ {
+     return muse::value(ARTICULATION_FAMILY_NAMES, family);
+ }
+ 
+-inline ArticulationType articulationTypeFromString(const QString& str)
++inline ArticulationType articulationTypeFromString(const std::string& str)
+ {
+     return muse::key(ARTICULATION_TYPE_NAMES, str, ArticulationType::Undefined);
+ }
+ 
+-inline const QString articulationTypeToString(const ArticulationType type)
++inline const std::string articulationTypeToString(const ArticulationType type)
+ {
+     return muse::value(ARTICULATION_TYPE_NAMES, type);
+ }

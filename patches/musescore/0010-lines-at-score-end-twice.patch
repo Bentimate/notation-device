@@ -1,0 +1,33 @@
+# why: a hairpin that ends with the score leaves a TimeTick segment there, outside the undo stack, and then every line that
+# ends there was written twice: at that segment and at the last one. Copies with and without it wrote different files.
+# And when the last segment is switched off (a courtesy signature whose bars were deleted), the end wasn't written at all, so
+# the line was lost on opening.
+diff --git a/src/engraving/dom/segment.cpp b/src/engraving/dom/segment.cpp
+index 4a94a435..320cd4f3 100644
+--- a/src/engraving/dom/segment.cpp
++++ b/src/engraving/dom/segment.cpp
+@@ -2818,7 +2818,15 @@ bool Segment::canWriteSpannerStartEnd(track_idx_t track, const Spanner* spanner)
+         return true;
+     }
+ 
++    const Segment* lastSeg = score()->lastMeasure()->last();
++    while (lastSeg && !lastSeg->enabled()) {
++        lastSeg = lastSeg->prev();     // the writer skips these
++    }
++
+     if (isTimeTickType()) {
++        if (lastSeg && lastSeg != this && lastSeg->tick() == tick()) {
++            return false;     // written there
++        }
+         Segment* crSegAtSameTick
+             = score()->tick2segment(tick(), true, SegmentType::ChordRest, style().styleB(Sid::createMultiMeasureRests));
+         if (!crSegAtSameTick || !crSegAtSameTick->canWriteSpannerStartEnd(track, spanner)) {
+@@ -2826,7 +2834,7 @@ bool Segment::canWriteSpannerStartEnd(track_idx_t track, const Spanner* spanner)
+         }
+     }
+ 
+-    return score()->lastMeasure()->last() == this;
++    return lastSeg == this;
+ }
+ 
+ double Segment::elementsTopOffsetFromSkyline(staff_idx_t staffIndex) const

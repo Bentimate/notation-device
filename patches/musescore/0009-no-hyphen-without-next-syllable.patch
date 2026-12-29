@@ -1,0 +1,16 @@
+# why: a syllable with a hyphen but no next syllable (someone is still typing) got its hyphen drawn across its own letters.
+# On desktop an empty next syllable exists meanwhile.
+diff --git a/src/engraving/rendering/score/lyricslayout.cpp b/src/engraving/rendering/score/lyricslayout.cpp
+index 31d0f5ec..7b57316f 100644
+--- a/src/engraving/rendering/score/lyricslayout.cpp
++++ b/src/engraving/rendering/score/lyricslayout.cpp
+@@ -280,7 +280,8 @@ void LyricsLayout::layoutDashes(LyricsLineSegment* item)
+                          && lyricsLine->startElement()->isChordRest() ? toChordRest(lyricsLine->startElement()) : nullptr;
+     bool hasFollowingJump = endCR ? endCR->hasFollowingJumpItem() : (startCR ? startCR->hasFollowingJumpItem() : false);
+ 
+-    if (!endLyrics && !isPartialLyricsLine && !hasFollowingJump) {
++    // without a next syllable the line ends where it starts, and its end is this same syllable
++    if ((!endLyrics || endLyrics == lyricsLine->lyrics()) && !isPartialLyricsLine && !hasFollowingJump) {
+         return;
+     }
+ 

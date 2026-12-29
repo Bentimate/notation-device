@@ -1,0 +1,43 @@
+# why: at one tick there can be a time tick and a chord/rest segment. A text is in either, depending on what was there when it was
+# put or read (staves are read one after the other), but a hairpin that ends between a staff's notes was always written at the first.
+# So its place among the texts in the file depended on the history of the score. Now texts go first, wherever they are.
+diff --git a/src/engraving/rw/write/twrite.cpp b/src/engraving/rw/write/twrite.cpp
+index 05bcd4d..8ffb355 100644
+--- a/src/engraving/rw/write/twrite.cpp
++++ b/src/engraving/rw/write/twrite.cpp
+@@ -3490,6 +3490,7 @@ void TWrite::writeSegments(XmlWriter& xml, WriteContext& ctx, track_idx_t strack
+         bool timeSigWritten = false;     // for forceTimeSig
+         bool crWritten = false;          // for forceTimeSig
+         bool keySigWritten = false;      // for forceTimeSig
++        const Segment* annotationsWritten = nullptr;
+ 
+         for (Segment* segment = sseg; segment && segment != eseg; segment = segment->next1()) {
+             if (!segment->enabled()) {
+@@ -3524,7 +3525,26 @@ void TWrite::writeSegments(XmlWriter& xml, WriteContext& ctx, track_idx_t strack
+                     }
+                 }
+             }
+-            for (EngravingItem* e1 : segment->annotations()) {
++            // Annotations go before the spanners that start or end at the same tick, also if those are written at a time tick
++            // and the annotations belong to the chord/rest segment behind it.
++            std::vector<EngravingItem*> annotations;
++            if (segment != annotationsWritten) {
++                annotations = segment->annotations();
++            }
++            if (segment->isTimeTickType()) {
++                const Segment* crSegment = segment->next1();
++                const bool sameTick = crSegment && crSegment != eseg && crSegment->isChordRestType() && crSegment->enabled()
++                                      && crSegment->tick() == segment->tick();
++                if (sameTick && std::any_of(spanners.begin(), spanners.end(), [&](const Spanner* s) {
++                    return !s->isSlur() && ((s->track() == track && s->tick() == segment->tick())
++                                            || (s->effectiveTrack2() == track && s->tick2() == segment->tick()))
++                    && segment->canWriteSpannerStartEnd(track, s);
++                })) {
++                    annotations.insert(annotations.end(), crSegment->annotations().begin(), crSegment->annotations().end());
++                    annotationsWritten = crSegment;
++                }
++            }
++            for (EngravingItem* e1 : annotations) {
+                 if (e1->generated()) {
+                     continue;
+                 }

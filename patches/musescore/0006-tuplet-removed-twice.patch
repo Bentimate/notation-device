@@ -1,0 +1,18 @@
+# why: deleting the last note of a tuplet records the tuplet as removed, then reuses it for the rest; a later removal
+# records it again, and closing the score deleted it twice (crash).
+diff --git a/src/engraving/editing/addremoveelement.cpp b/src/engraving/editing/addremoveelement.cpp
+index 54148628..96e8dbd9 100644
+--- a/src/engraving/editing/addremoveelement.cpp
++++ b/src/engraving/editing/addremoveelement.cpp
+@@ -273,7 +273,10 @@ RemoveElement::RemoveElement(EngravingItem* e)
+ void RemoveElement::cleanup(bool undo)
+ {
+     if (undo) {
+-        delete element;
++        // A tuplet can be recorded as removed twice; its measure owns and deletes it.
++        if (!element->isTuplet()) {
++            delete element;
++        }
+         element = nullptr;
+     }
+ }

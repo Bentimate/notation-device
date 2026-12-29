@@ -1,0 +1,17 @@
+# why: a bar line recreated under a multimeasure rest is linked to the rest's own bar line, which layout makes and nobody saves.
+# The file then held a link to an element with an invalid id.
+diff --git a/src/engraving/rw/write/twrite.cpp b/src/engraving/rw/write/twrite.cpp
+index 2711435d..e8dab15d 100644
+--- a/src/engraving/rw/write/twrite.cpp
++++ b/src/engraving/rw/write/twrite.cpp
+@@ -519,7 +519,9 @@ void TWrite::writeItemLink(const EngravingObject* item, XmlWriter& xml, WriteCon
+     EngravingItem* mainElement = static_cast<EngravingItem*>(item->links()->mainElement());
+     if (mainElement != item) {
+         EID eidOfMainElement = mainElement->eid();
+-        DO_ASSERT(eidOfMainElement.isValid());
++        if (!eidOfMainElement.isValid()) {
++            return;     // a bar of a multimeasure rest, which isn't saved
++        }
+         xml.tag("linkedTo", eidOfMainElement.toStdString());
+     }
+ }

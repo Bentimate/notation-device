@@ -1,0 +1,7 @@
+[submodule "third_party/musescore"]
+	path = third_party/musescore
+	url = https://github.com/musescore/MuseScore.git
+	shallow = true
+[submodule "third_party/muse_framework"]
+	path = third_party/muse_framework
+	url = https://github.com/musescore/muse_framework.git

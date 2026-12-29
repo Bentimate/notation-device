@@ -1,0 +1,74 @@
+# why: a tie before a jump keeps the notes it could go on to. When one was deleted (we free undone notes at once), the list still
+# pointed to it, and the next paste or undo read and wrote freed memory. A deleted note now leaves these lists.
+diff --git a/src/engraving/dom/note.cpp b/src/engraving/dom/note.cpp
+--- a/src/engraving/dom/note.cpp
++++ b/src/engraving/dom/note.cpp
+@@ -616,6 +616,11 @@ Note::Note(Chord* ch)
+ 
+ Note::~Note()
+ {
++    for (TieJumpPoint* jumpPoint : m_incomingJumpPoints) {
++        jumpPoint->noteDeleted();
++    }
++    m_incomingJumpPoints.clear();
++
+     delete m_accidental;
+     muse::DeleteAll(m_el);
+ 
+diff --git a/src/engraving/dom/note.h b/src/engraving/dom/note.h
+--- a/src/engraving/dom/note.h
++++ b/src/engraving/dom/note.h
+@@ -450,6 +450,9 @@ public:
+ 
+     TieJumpPointList* tieJumpPoints() { return &m_jumpPoints; }
+     const TieJumpPointList* tieJumpPoints() const { return &m_jumpPoints; }
++    // Entries in the lists of other notes that point to this one
++    void addIncomingJumpPoint(TieJumpPoint* p) { m_incomingJumpPoints.push_back(p); }
++    void removeIncomingJumpPoint(TieJumpPoint* p) { muse::remove(m_incomingJumpPoints, p); }
+ 
+     struct LayoutData : public EngravingItem::LayoutData {
+         ld_field<bool> useTablature = { "[Note] useTablature", false };
+@@ -557,6 +560,7 @@ private:
+     String m_fretString;
+ 
+     std::vector<LineAttachPoint> m_lineAttachPoints;
++    std::vector<TieJumpPoint*> m_incomingJumpPoints;
+     TieJumpPointList m_jumpPoints { this };
+ };
+ } // namespace mu::engraving
+diff --git a/src/engraving/dom/tiejumppointlist.cpp b/src/engraving/dom/tiejumppointlist.cpp
+--- a/src/engraving/dom/tiejumppointlist.cpp
++++ b/src/engraving/dom/tiejumppointlist.cpp
+@@ -49,6 +49,16 @@ TieJumpPoint::TieJumpPoint(Note* note, bool active, int idx, bool followingNote)
+     if (active && endTie()) {
+         endTie()->setJumpPoint(this);
+     }
++    if (m_note) {
++        m_note->addIncomingJumpPoint(this);
++    }
++}
++
++TieJumpPoint::~TieJumpPoint()
++{
++    if (m_note) {
++        m_note->removeIncomingJumpPoint(this);
++    }
+ }
+ 
+ Tie* TieJumpPoint::endTie() const
+diff --git a/src/engraving/dom/tiejumppointlist.h b/src/engraving/dom/tiejumppointlist.h
+--- a/src/engraving/dom/tiejumppointlist.h
++++ b/src/engraving/dom/tiejumppointlist.h
+@@ -37,8 +37,12 @@ class TieJumpPoint
+ public:
+     TieJumpPoint(Note* note, bool active, int idx, bool followingNote);
+     TieJumpPoint() {}
++    ~TieJumpPoint();
++    TieJumpPoint(const TieJumpPoint&) = delete;
++    TieJumpPoint& operator=(const TieJumpPoint&) = delete;
+ 
+     Note* note() const { return m_note; }
++    void noteDeleted() { m_note = nullptr; }
+     Tie* endTie() const;
+     bool followingNote() const { return m_followingNote; }
+     const muse::String& id() const { return m_id; }

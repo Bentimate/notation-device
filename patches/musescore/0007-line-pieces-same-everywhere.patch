@@ -1,0 +1,54 @@
+# why: layout makes and drops the pieces of a line (one per system). Their ids were random and dropped pieces came back in
+# the wrong order, so two clients ended with different scores.
+diff --git a/src/engraving/dom/spanner.cpp b/src/engraving/dom/spanner.cpp
+index 247089aa..c0444b63 100644
+--- a/src/engraving/dom/spanner.cpp
++++ b/src/engraving/dom/spanner.cpp
+@@ -1491,8 +1491,8 @@ SpannerSegment* Spanner::popUnusedSegment()
+     if (m_unusedSegments.empty()) {
+         return nullptr;
+     }
+-    SpannerSegment* seg = m_unusedSegments.front();
+-    m_unusedSegments.pop_front();
++    SpannerSegment* seg = m_unusedSegments.back();    // the one dropped last
++    m_unusedSegments.pop_back();
+     return seg;
+ }
+ 
+diff --git a/src/engraving/rendering/score/tlayout.cpp b/src/engraving/rendering/score/tlayout.cpp
+index 925cdbb6..360ef849 100644
+--- a/src/engraving/rendering/score/tlayout.cpp
++++ b/src/engraving/rendering/score/tlayout.cpp
+@@ -6771,9 +6771,11 @@ void TLayout::layoutSystemsDone(Spanner* item)
+ {
+     LAYOUT_CALL_ITEM(item);
+     std::vector<SpannerSegment*> validSegments;
+-    for (SpannerSegment* seg : item->spannerSegments()) {
++    const std::vector<SpannerSegment*>& segments = item->spannerSegments();
++    for (auto it = segments.rbegin(); it != segments.rend(); ++it) {    // from the end, as fixupSegments()
++        SpannerSegment* seg = *it;
+         if (seg->system()) {
+-            validSegments.push_back(seg);
++            validSegments.insert(validSegments.begin(), seg);
+         } else { // TODO: score()->selection().remove(ss); needed?
+             item->pushUnusedSegment(seg);
+         }
+diff --git a/src/engraving/rw/write/twrite.cpp b/src/engraving/rw/write/twrite.cpp
+index 2711435d..cdcac5f3 100644
+--- a/src/engraving/rw/write/twrite.cpp
++++ b/src/engraving/rw/write/twrite.cpp
+@@ -499,7 +499,13 @@ void TWrite::writeItemEid(const EngravingObject* item, XmlWriter& xml, WriteCont
+     }
+ 
+     EID eid = item->eid();
+-    if (!eid.isValid()) {
++    if (item->isSpannerSegment() && toSpannerSegment(item)->spanner()) {
++        // Layout makes and drops these, so a stored id would depend on earlier layouts.
++        const Spanner* spanner = toSpannerSegment(item)->spanner();
++        const std::vector<SpannerSegment*>& segments = spanner->spannerSegments();
++        const EID parent = spanner->eid().isValid() ? spanner->eid() : spanner->assignNewEID();
++        eid = EID::derived(parent, std::find(segments.begin(), segments.end(), item) - segments.begin());
++    } else if (!eid.isValid()) {
+         eid = item->assignNewEID();
+     }
+ 

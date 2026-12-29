@@ -1,0 +1,27 @@
+# why: pasting voice 2 to 4 over a bar line, where the first bar has only voice 1 but a later one has that voice too, made no
+# room for it: the notes there were overwritten outside the undo stack, so undo lost them.
+diff --git a/src/engraving/editing/cmd.cpp b/src/engraving/editing/cmd.cpp
+index 6eb42f6a..10d87023 100644
+--- a/src/engraving/editing/cmd.cpp
++++ b/src/engraving/editing/cmd.cpp
+@@ -1487,11 +1487,17 @@ bool Score::makeGap1(const Fraction& baseTick, staff_idx_t staffIdx, const Fract
+         }
+         Fraction tick = baseTick + actualTicks(voiceOffset[track - strack], nullptr, staff(staffIdx)->timeStretch(baseTick));
+         Measure* tm   = tick2measure(tick);
++        Fraction newLen = len - voiceOffset[track - strack];
+         if ((track % VOICES) && !tm->hasVoices(staffIdx)) {
+-            continue;
++            bool usedLater = false;
++            const Fraction end = tick + actualTicks(newLen, nullptr, staff(staffIdx)->timeStretch(tick));
++            for (const Measure* later = tm->nextMeasure(); later && later->tick() < end; later = later->nextMeasure()) {
++                usedLater |= later->hasVoice(track);
++            }
++            if (!usedLater) {
++                continue;
++            }
+         }
+-
+-        Fraction newLen = len - voiceOffset[track - strack];
+         assert(newLen.numerator() != 0);
+ 
+         if (newLen > Fraction(0, 1)) {

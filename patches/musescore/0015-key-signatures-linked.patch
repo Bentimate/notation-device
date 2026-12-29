@@ -1,0 +1,26 @@
+# why: a new key signature is linked between score and parts. If layout had left one of its own in one of them, that one was
+# used but not linked, so a copy that had been open all along differed from one opened from the file.
+diff --git a/src/engraving/editing/edit.cpp b/src/engraving/editing/edit.cpp
+--- a/src/engraving/editing/edit.cpp
++++ b/src/engraving/editing/edit.cpp
+@@ -6066,6 +6066,11 @@
+         if (ks) {
+             ks->undoChangeProperty(Pid::GENERATED, false);
+             undo(new ChangeKeySig(ks, nkey, ks->showCourtesy()));
++            if (!lks) {
++                lks = ks;
++            } else if (!ks->links()) {
++                undo(new Link(ks, lks));
++            }
+         } else {
+             KeySig* nks = Factory::createKeySig(s);
+             nks->setParent(s);
+@@ -6073,7 +6078,7 @@
+             nks->setKeySigEvent(nkey);
+             doUndoAddElement(nks);
+             if (lks) {
+-                undo(new Link(lks, nks));
++                undo(new Link(nks, lks));
+             } else {
+                 lks = nks;
+             }

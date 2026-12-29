@@ -1,0 +1,13 @@
+# why: a long note that runs on into a tuplet can need two tied notes there (5/8 in a quintuplet). Only the first was put into the
+# tuplet; the second got its full length and ran over the tuplet's end.
+diff --git a/src/engraving/editing/cmd.cpp b/src/engraving/editing/cmd.cpp
+--- a/src/engraving/editing/cmd.cpp
++++ b/src/engraving/editing/cmd.cpp
+@@ -1184,7 +1184,6 @@
+             if (tuplet) {
+                 ncr->setTuplet(tuplet);
+             }
+-            tuplet = 0;
+             undoAddCR(ncr, measure, tick);
+             if (addTie) {
+                 undoAddElement(addTie);
